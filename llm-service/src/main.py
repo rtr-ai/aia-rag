@@ -9,6 +9,7 @@ from agent.llm_client import LlmUnavailable
 from agent.llm_provider import LLM_BASE_URL, LLM_PROVIDER, create_llm_client
 from agent.agent_prompts import load_agent_prompts
 from agent.registry import ToolRegistry, language_for_dataset
+from agent.run_queue import RunQueue
 from agent.run_store import InMemoryRunStore
 from agent.tools.ask_user import AskUserTool
 from agent.tools.check_applicability import (
@@ -191,6 +192,7 @@ async def lifespan(app: FastAPI):
 
     run_store = InMemoryRunStore()
     app.state.run_store = run_store
+    app.state.run_queue = RunQueue()
 
     embedding_client = AsyncClient(base_url=f"http://{ollama_embedding_host}:11434/api")
 

@@ -47,6 +47,7 @@ export class AgentComponent {
   limits: Limits | null = null;
   totalEnergy: EnergyData | null = null;
   totalDuration: number | null = null;
+  queuePosition: number | null = null;
 
   private nextId = 0;
   private following = false;
@@ -164,6 +165,9 @@ export class AgentComponent {
   }
   loadExample() {
     this.userPrompt = this.exampleQuestion;
+  }
+  get queueMessage(): string {
+    return $localize`:@@agentQueued:Der Agent bearbeitet gerade andere Anfragen. Ihre Anfrage ist an Position ${this.queuePosition}:position: der Warteschlange und startet automatisch.`;
   }
 
   toolIcon(name?: string): string {
@@ -398,6 +402,7 @@ export class AgentComponent {
   }
 
   private async streamEvents(path: string, body: object): Promise<void> {
+    this.queuePosition = null;
     try {
       await fetchEventSource(`${environment.LLM_ENDPOINT}/${path}`, {
         method: "POST",
@@ -441,6 +446,7 @@ export class AgentComponent {
         },
         onclose: () => {
           this.zone.run(() => {
+            this.queuePosition = null;
             if (this.running) {
               this.running = false;
               this.errorMessage = this.errorGeneric;
@@ -470,11 +476,17 @@ export class AgentComponent {
 
   private onErrorHappened() {
     this.running = false;
+    this.queuePosition = null;
     this.backendAvailable = false;
     setTimeout(() => (this.backendAvailable = true), 12000);
   }
 
   private handleEvent(ev: AgentEvent) {
+    if (ev.type === "run_queued") {
+      this.queuePosition = ev.payload.position;
+      return;
+    }
+    this.queuePosition = null;
     if (ev.parent_step_id !== null) {
       this.handleNestedEvent(ev);
       return;

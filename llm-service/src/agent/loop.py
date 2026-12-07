@@ -1,3 +1,5 @@
+import asyncio
+import contextlib
 import json
 import os
 import secrets
@@ -29,6 +31,7 @@ from agent.registry import (
     ToolRegistry,
     language_for_dataset,
 )
+from agent.run_queue import RunQueue
 from agent.run_store import PausedRun, RunStore
 from agent.tools.ask_user import ASK_USER
 from models.agent_events import (
@@ -45,6 +48,7 @@ from models.agent_events import (
     ReasoningDelta,
     RunError,
     RunFinished,
+    RunQueued,
     RunStarted,
     SystemPrompt,
     ToolCall as ToolCallEvent,
@@ -60,6 +64,7 @@ from services.tokenizer_service import TokenizerService
 from utils.logger import get_logger
 
 AGENT_MAX_TURNS = int(os.getenv("AGENT_MAX_TURNS", "12"))
+AGENT_RUN_TIMEOUT = float(os.getenv("AGENT_RUN_TIMEOUT", "300"))
 
 LOGGER = get_logger(__name__)
 LOGGER_CHAT = get_logger("agent_chat", "chat.txt")
@@ -73,6 +78,7 @@ class AgentRun:
         registry: ToolRegistry,
         prompts: Dict[str, AgentPrompts],
         run_store: RunStore,
+        run_queue: RunQueue,
         dataset: str,
         prompt: str,
     ):
@@ -82,6 +88,7 @@ class AgentRun:
         self._language = language_for_dataset(dataset)
         self._prompts = prompts[self._language]
         self._run_store = run_store
+        self._run_queue = run_queue
         self._prompt = prompt
         self._run_id = secrets.token_hex(8)
         self._events = EventStream(self._run_id)
@@ -91,6 +98,7 @@ class AgentRun:
         self._turn_offset = 0
         self._segment_counts: Dict[str, int] = {}
         self._answer: Optional[str] = None
+        self._answer_received = 0.0
         self._paused: Optional[PausedRun] = None
         self._pending_ask: Optional[Tuple[str, ToolCall, float, NeedsUserInput]] = None
         self._energy: Optional[Energy] = None
@@ -104,6 +112,7 @@ class AgentRun:
         registry: ToolRegistry,
         prompts: Dict[str, AgentPrompts],
         run_store: RunStore,
+        run_queue: RunQueue,
         paused: PausedRun,
         answer: str,
     ) -> "AgentRun":
@@ -112,6 +121,7 @@ class AgentRun:
             registry=registry,
             prompts=prompts,
             run_store=run_store,
+            run_queue=run_queue,
             dataset=paused.dataset,
             prompt=paused.prompt,
         )
@@ -122,12 +132,17 @@ class AgentRun:
         run._turns = paused.turns
         run._turn_offset = paused.turns
         run._answer = answer
+        run._answer_received = time.monotonic()
         run._paused = paused
         run._energy = paused.energy
         run._elapsed = paused.elapsed
         return run
 
     async def run(self) -> AsyncIterator[str]:
+        async with contextlib.aclosing(self._run_queue.wait_for_slot()) as positions:
+            async for position in positions:
+                LOGGER.info(f"[{self._run_id}] Agent run queued at position {position}")
+                yield self._events.emit(RunQueued(position=position))
         self._segment_started = time.monotonic()
         if self._answer is None:
             LOGGER.info(
@@ -135,9 +150,27 @@ class AgentRun:
             )
         else:
             LOGGER.info(f"[{self._run_id}] Agent run resumed after user input")
+        frames = self._run()
+        deadline = self._segment_started + AGENT_RUN_TIMEOUT
         try:
-            async for frame in self._run():
+            # asyncio.timeout() can't span the yields: the deadline could fire while
+            # the frame is being sent and escape the generator as a cancellation
+            while True:
+                try:
+                    frame = await asyncio.wait_for(
+                        frames.__anext__(), deadline - time.monotonic()
+                    )
+                except StopAsyncIteration:
+                    break
                 yield frame
+        except TimeoutError:
+            LOGGER.error(
+                f"[{self._run_id}] Agent run timed out after {AGENT_RUN_TIMEOUT}s"
+            )
+            yield self._events.emit(
+                RunError(message="The agent run took too long.", recoverable=True)
+            )
+            yield self._finish("error", "")
         except LlmError as e:
             LOGGER.error(f"[{self._run_id}] LLM error: {e}")
             yield self._events.emit(
@@ -153,6 +186,9 @@ class AgentRun:
                 RunError(message="Internal error.", recoverable=False)
             )
             yield self._finish("error", "")
+        finally:
+            self._run_queue.release()
+            await frames.aclose()
 
     async def _run(self) -> AsyncIterator[str]:
         if self._answer is None:
@@ -200,7 +236,7 @@ class AgentRun:
             raise RuntimeError("Run is not resumable")
         yield self._events.emit(ToolResult(text=answer), paused.ask_step_id)
         yield self._events.emit(
-            ToolFinished(duration=time.monotonic() - paused.ask_started),
+            ToolFinished(duration=self._answer_received - paused.ask_started),
             paused.ask_step_id,
         )
         self._messages.append(

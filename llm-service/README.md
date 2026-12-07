@@ -95,6 +95,8 @@ Continues a run paused by `ask_user`. Returns 404 if the token is unknown, expir
 | `AGENT_MAX_TURNS` | `12` | LLM turns per run before a forced final answer |
 | `AGENT_MAX_CALLS_PER_TOOL` | `3` | Default call limit per tool |
 | `AGENT_RESUME_TTL` | `900` | Seconds a paused run can be resumed |
+| `AGENT_MAX_CONCURRENT_RUNS` | `1` | Runs executing at once; further `/agent` and `/agent/resume` requests are queued |
+| `AGENT_RUN_TIMEOUT` | `300` | Seconds a run may execute per stream (queue time and the wait for an `ask_user` answer excluded) before it ends with an error |
 | `AGENT_TOOLS_FILE` | `agent_tools.json` | Tool descriptions per language |
 | `AGENT_SEARCH_AI_ACT_MAX_CALLS` | `2` | |
 | `AGENT_SEARCH_AI_ACT_TOKEN_LIMIT` | | Token limit for retrieved chunks; unset uses `CONTEXT_WINDOW - PROMPT_BUFFER` |

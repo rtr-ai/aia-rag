@@ -189,6 +189,12 @@ class ToolFinished(BaseModel):
     energy: Optional[Energy] = None
 
 
+class RunQueued(BaseModel):
+    EVENT_TYPE: ClassVar[str] = "run_queued"
+
+    position: int
+
+
 class QueueStatus(BaseModel):
     EVENT_TYPE: ClassVar[str] = "queue_status"
 

@@ -47,6 +47,14 @@
     </form>
   </div>
 
+  @if (queuePosition !== null && entries.length === 0) {
+    <div class="uk-container uk-container-large uk-margin-top-50">
+      <div class="uk-alert-primary" uk-alert>
+        <p>{{ queueMessage }}</p>
+      </div>
+    </div>
+  }
+
   <!-- Nachrichten-Verlauf / Agentenlauf -->
   @if (entries.length > 0) {
     <div id="agentRun" class="uk-container uk-container-large uk-margin-top-50">
@@ -540,6 +548,11 @@
                   Die maximale Anzahl an Runden wurde erreicht. Das Modell wurde
                   ohne Werkzeuge um eine abschließende Antwort gebeten.
                 </p>
+              </div>
+            }
+            @if (queuePosition !== null) {
+              <div class="uk-alert-primary" uk-alert>
+                <p>{{ queueMessage }}</p>
               </div>
             }
             @if (errorMessage) {

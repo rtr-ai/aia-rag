@@ -11,6 +11,7 @@ from agent.agent_prompts import AgentPrompts
 from agent.llm_client import LlmClient
 from agent.loop import AgentRun
 from agent.registry import ToolRegistry, language_for_dataset
+from agent.run_queue import RunQueue
 from agent.run_store import RunStore
 from models.agent_request import AgentRequest, ResumeRequest
 from typing import Dict, Protocol
@@ -49,6 +50,7 @@ class AppState(Protocol):
     tool_registry: ToolRegistry
     agent_prompts: Dict[str, AgentPrompts]
     run_store: RunStore
+    run_queue: RunQueue
 
 
 def get_dataset_config(request: Request) -> DatasetConfiguration:
@@ -130,6 +132,7 @@ async def agent(
         registry=state.tool_registry,
         prompts=state.agent_prompts,
         run_store=state.run_store,
+        run_queue=state.run_queue,
         dataset=dataset,
         prompt=req.prompt,
     )
@@ -152,6 +155,7 @@ async def agent_resume(req: ResumeRequest, request: Request):
         registry=state.tool_registry,
         prompts=state.agent_prompts,
         run_store=state.run_store,
+        run_queue=state.run_queue,
         paused=paused,
         answer=req.answer,
     )

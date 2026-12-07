@@ -9,6 +9,7 @@
 | `llm_client.py` | `LlmClient` interface; `ollama_client.py` and `openai_client.py` implement it |
 | `event_stream.py` | SSE envelope |
 | `run_store.py` | Paused runs waiting for `ask_user` answers (in memory) |
+| `run_queue.py` | `RunQueue`, limits concurrently running runs (`AGENT_MAX_CONCURRENT_RUNS`) |
 | `tools/` | One file per tool |
 
 ## How the loop works
@@ -29,6 +30,7 @@
    - `POST /agent/resume` with the token and the answer continues the run. The answer becomes the tool result.
    - `ask_user` is allowed once per run and always runs after the other tools of the same turn.
    - Turn and per-tool limits restart after a resume.
+7. **Queue.** Only `AGENT_MAX_CONCURRENT_RUNS` runs (default 1) execute at once. Other `/agent` and `/agent/resume` requests wait in FIFO order and receive `run_queued` events with their position. A run frees its slot when its stream ends, including when it pauses for `ask_user`. A stream running longer than `AGENT_RUN_TIMEOUT` (300 s) ends with `error` and `run_finished`.
 
 ## Events
 
@@ -53,6 +55,7 @@ Every SSE frame is one JSON envelope:
 Typical order:
 
 ```
+run_queued*             (only while waiting for a run slot)
 run_started, system_prompt, user_message
 turn_started, llm_request, queue_status, reasoning_delta*, content_delta*, tool_call*, llm_finished
 tool_started, [tool_substep | rag_sources | guideline_sources | lookup_chunks | limit_reached]*, tool_result, tool_finished

@@ -2051,6 +2051,14 @@
           <context context-type="linenumber">49</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="agentQueued" datatype="html">
+        <source>Der Agent bearbeitet gerade andere Anfragen. Ihre Anfrage ist an Position <x id="position" equiv-text="this.queuePosition"/> der Warteschlange und startet automatisch.</source>
+        <target state="translated">The agent is currently processing other requests. Your request is at position <x id="position" equiv-text="this.queuePosition"/> in the queue and will start automatically.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/agent/agent.component.ts</context>
+          <context context-type="linenumber">170</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="agentToolArgQuestion" datatype="html">
         <source>Rückfrage</source>
         <target state="translated">Question</target>
