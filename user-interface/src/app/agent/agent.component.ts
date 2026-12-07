@@ -1,4 +1,11 @@
-import { Component, Inject, LOCALE_ID, NgZone } from "@angular/core";
+import {
+  afterEveryRender,
+  Component,
+  HostListener,
+  Inject,
+  LOCALE_ID,
+  NgZone,
+} from "@angular/core";
 import { NgClass } from "@angular/common";
 import { FormsModule } from "@angular/forms";
 import { fetchEventSource } from "@microsoft/fetch-event-source";
@@ -42,8 +49,11 @@ export class AgentComponent {
   totalDuration: number | null = null;
 
   private nextId = 0;
-  private deltaCount = 0;
-  private userScrolled = false;
+  private following = false;
+  private lastScrollY = 0;
+  private touchY = 0;
+  private readonly followMargin = 200;
+  private readonly followTolerance = 40;
   private callOffsets: Record<string, number> = {};
   private readonly errorGeneric = $localize`:@@agentErrorGeneric:Bei der Bearbeitung Ihrer Anfrage ist ein Fehler aufgetreten.`;
   private readonly errorRecoverable = $localize`:@@agentErrorRecoverable:Das Sprachmodell ist derzeit ausgelastet. Bitte versuchen Sie es später erneut.`;
@@ -53,28 +63,56 @@ export class AgentComponent {
     private zone: NgZone,
     @Inject(LOCALE_ID) public locale: string
   ) {
-    const stop = () => (this.userScrolled = true);
-    window.addEventListener("wheel", stop, { passive: true });
-    window.addEventListener("touchmove", stop, { passive: true });
-    window.addEventListener("keydown", (ev) => {
-      if (
-        ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(ev.key)
-      ) {
-        this.userScrolled = true;
-      }
-    });
-    window.addEventListener(
-      "scroll",
-      () => {
-        if (
-          window.innerHeight + window.scrollY >=
-          document.documentElement.scrollHeight - 60
-        ) {
-          this.userScrolled = false;
-        }
-      },
-      { passive: true }
-    );
+    afterEveryRender(() => this.followEnd());
+  }
+
+  @HostListener("window:wheel", ["$event"])
+  onWheel(ev: WheelEvent) {
+    if (ev.deltaY < 0) this.following = false;
+  }
+
+  @HostListener("window:keydown", ["$event"])
+  onKeydown(ev: KeyboardEvent) {
+    if ((ev.target as HTMLElement | null)?.closest?.("input, textarea")) return;
+    if (
+      ["ArrowUp", "PageUp", "Home"].includes(ev.key) ||
+      (ev.key === " " && ev.shiftKey)
+    ) {
+      this.following = false;
+    }
+  }
+
+  @HostListener("window:touchstart", ["$event"])
+  onTouchStart(ev: TouchEvent) {
+    this.touchY = ev.touches[0]?.clientY ?? 0;
+  }
+
+  @HostListener("window:touchmove", ["$event"])
+  onTouchMove(ev: TouchEvent) {
+    const y = ev.touches[0]?.clientY ?? 0;
+    if (y > this.touchY) this.following = false;
+    this.touchY = y;
+  }
+
+  // Clicking the page scrollbar or inside the transcript (expanding a step,
+  // selecting text) means the user wants to look at something else.
+  @HostListener("window:pointerdown", ["$event"])
+  onPointerDown(ev: PointerEvent) {
+    const onScrollbar = ev.clientX >= document.documentElement.clientWidth;
+    if (onScrollbar || (ev.target as HTMLElement | null)?.closest?.("#agentTranscript")) {
+      this.following = false;
+    }
+  }
+
+  // Only downward scrolls re-enable following: upward scrollY changes also
+  // come from scroll anchoring when earlier steps collapse.
+  @HostListener("window:scroll")
+  onScroll() {
+    const y = window.scrollY;
+    if (this.running && y > this.lastScrollY && this.distanceToEnd() <= this.followTolerance) {
+      this.following = true;
+    }
+    this.lastScrollY = y;
   }
 
   toolCallCount(tool: string): number {
@@ -279,7 +317,7 @@ export class AgentComponent {
     return cls.join(" ");
   }
   jumpTo(id: number) {
-    this.userScrolled = true;
+    this.following = false;
     const entry = this.entries.find((e) => e.id === id);
     if (entry) entry.collapsed = false;
     document
@@ -287,25 +325,28 @@ export class AgentComponent {
       ?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  private scrollToEntry(id: number) {
-    if (this.userScrolled) return;
-    setTimeout(() => {
-      if (this.userScrolled) return;
-      const el = document.getElementById("entry-" + id);
-      if (!el) return;
-      const delta = el.getBoundingClientRect().bottom - (window.innerHeight - 200);
-      if (delta > 0) window.scrollBy({ top: delta, behavior: "smooth" });
-    }, 60);
+  private distanceToEnd(): number {
+    const el = document.getElementById("agentTranscript");
+    if (!el) return 0;
+    return el.getBoundingClientRect().bottom - (window.innerHeight - this.followMargin);
+  }
+
+  // Runs after every render; the render after the run stops (answer finished
+  // or ask_user question shown) still scrolls once, then following ends.
+  private followEnd() {
+    if (!this.following) return;
+    const distance = this.distanceToEnd();
+    if (distance > 0) window.scrollBy({ top: distance, behavior: "instant" });
+    if (!this.running) this.following = false;
   }
 
   async run() {
     if (this.running) return;
     this.entries = [];
     this.nextId = 0;
-    this.deltaCount = 0;
     this.done = false;
     this.running = true;
-    this.userScrolled = false;
+    this.following = true;
     this.errorMessage = "";
     this.maxTurnsReached = false;
     this.answerText = "";
@@ -340,6 +381,7 @@ export class AgentComponent {
     this.answerText = "";
     this.errorMessage = "";
     this.running = true;
+    this.following = true;
     this.callOffsets = {};
     for (const e of this.entries) {
       if (e.toolName && e.toolName !== "ask_user") {
@@ -475,17 +517,12 @@ export class AgentComponent {
         } else {
           entry.content += ev.payload.text;
         }
-        this.deltaCount++;
-        if (this.deltaCount % 8 === 0) {
-          this.scrollToEntry(entry.id);
-        }
         break;
       }
       case "tool_call": {
         const entry = this.entryFor(ev.step_id);
         if (!entry) break;
         entry.toolCalls!.push(ev.payload);
-        this.scrollToEntry(entry.id);
         break;
       }
       case "llm_finished": {
@@ -525,7 +562,6 @@ export class AgentComponent {
         if (!entry) break;
         if (!entry.subSteps) entry.subSteps = [];
         entry.subSteps.push(ev.payload);
-        this.scrollToEntry(entry.id);
         break;
       }
       case "rag_sources": {
@@ -541,7 +577,6 @@ export class AgentComponent {
         if (!entry) break;
         entry.resultText = ev.payload.text;
         entry.isError = ev.payload.is_error;
-        this.scrollToEntry(entry.id);
         break;
       }
       case "tool_finished": {
@@ -560,7 +595,6 @@ export class AgentComponent {
           entry.options = ev.payload.options ?? [];
           entry.resumeToken = ev.payload.resume_token;
           entry.collapsed = false;
-          this.scrollToEntry(entry.id);
         }
         this.running = false;
         break;
@@ -642,6 +676,5 @@ export class AgentComponent {
   private addEntry(partial: Partial<Entry> & Pick<Entry, "kind" | "status">) {
     const entry: Entry = { id: this.nextId++, stepId: null, ...partial };
     this.entries.push(entry);
-    this.scrollToEntry(entry.id);
   }
 }
