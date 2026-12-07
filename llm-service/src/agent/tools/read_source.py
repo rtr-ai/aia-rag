@@ -366,6 +366,7 @@ class ReadSourceTool:
     name = "read_source"
     args_model = ReadSourceArgs
     max_calls = AGENT_MAX_CALLS_PER_TOOL
+    measures_energy = True
 
     def __init__(self, languages: List[str]):
         self._law: Dict[str, _Law] = {}
