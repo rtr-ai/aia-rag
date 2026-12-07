@@ -178,6 +178,21 @@ export class AgentComponent {
         })
         .join(" · ");
     }
+    if (e.toolName === "check_applicability" && e.args) {
+      const part = (key: string, prefix: RegExp) =>
+        String(e.args?.[key] ?? "").trim().replace(prefix, "").trim();
+      const article = part("article", /^(?:artikel|article|art\.?)\s*/i);
+      const paragraph = part("paragraph", /^(?:absatz|abs\.?|para\.?)\s*/i);
+      const letter = part("letter", /^(?:buchstabe|letter|lit\.?)\s*/i);
+      const date = String(e.args["date"] ?? "").trim();
+      let reference = $localize`:@@agentToolArgArticle:Art ${article}:article:`;
+      if (paragraph && letter) {
+        reference = $localize`:@@agentToolArgArticleParagraphLetter:Art ${article}:article: Abs ${paragraph}:paragraph: lit ${letter}:letter:`;
+      } else if (paragraph) {
+        reference = $localize`:@@agentToolArgArticleParagraph:Art ${article}:article: Abs ${paragraph}:paragraph:`;
+      }
+      return date ? `${reference} · ${date}` : reference;
+    }
     if (e.args) {
       return Object.values(e.args)
         .filter((v) => v !== null && v !== undefined && v !== "")

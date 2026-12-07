@@ -1548,6 +1548,27 @@
           <context context-type="linenumber">145</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="agentToolArgArticle" datatype="html">
+        <source>Art <x id="article" equiv-text="article"/></source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/agent/agent.component.ts</context>
+          <context context-type="linenumber">188</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentToolArgArticleParagraphLetter" datatype="html">
+        <source>Art <x id="article" equiv-text="article"/> Abs <x id="paragraph" equiv-text="paragraph"/> lit <x id="letter" equiv-text="letter"/></source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/agent/agent.component.ts</context>
+          <context context-type="linenumber">190</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentToolArgArticleParagraph" datatype="html">
+        <source>Art <x id="article" equiv-text="article"/> Abs <x id="paragraph" equiv-text="paragraph"/></source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/agent/agent.component.ts</context>
+          <context context-type="linenumber">192</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="agentToolMeta" datatype="html">
         <source><x id="START_TAG_CODE" ctype="x-code" equiv-text="&lt;code&gt;"/><x id="INTERPOLATION" equiv-text="{{ e.toolName }}"/>()<x id="CLOSE_TAG_CODE" ctype="x-code" equiv-text="&lt;/code&gt;"/> · Aufruf <x id="INTERPOLATION_1" equiv-text="{{ e.budgetIndex ?? e.callIndex }}"/>/<x id="INTERPOLATION_2" equiv-text="{{ limits?.max_calls_per_tool?.[e.toolName!] }}"/> </source>
         <context-group purpose="location">
