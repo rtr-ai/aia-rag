@@ -30,7 +30,7 @@ services:
       - LLM_BASE_URL=${LLM_BASE_URL:?LLM_BASE_URL is not set}
       - LLM_API_KEY=${LLM_API_KEY:?LLM_API_KEY is not set}
       - EMBEDDING_MODELS=snowflake-arctic-embed2
-      - LLM_MODELS=mistral-small3.2-onprem
+      - LLM_MODELS=gemma4:12b-onprem
       - ALLOWED_ORIGINS=http://chat-dev.ki.rtr.at,https://chat-dev.ki.rtr.at
       - TEMPERATURE=0.2
       - CONTEXT_WINDOW=19000
