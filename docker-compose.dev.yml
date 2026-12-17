@@ -46,8 +46,10 @@ services:
       - FRIENDLY_CAPTCHA_SITEKEY=${FRIENDLY_CAPTCHA_SITEKEY}
       - DATASETS={"ai_act_de":"combined.json","ai_act_en":"combined_en_new.json", "data_act_de":"combined_da.json"}
       - SYSTEM_PROMPTS_FILE=system_prompts.json
+      - REINDEX_ON_STARTUP=false
     volumes:
       - /app/logs-develop:/app/logs/
+      - /app/indices-develop:/app/data/indices/
       - ./data/combined.json:/app/data/combined.json
       - ./data/combined_en_new.json:/app/data/combined_en_new.json
       - ./da_data/combined_da.json:/app/data/combined_da.json
