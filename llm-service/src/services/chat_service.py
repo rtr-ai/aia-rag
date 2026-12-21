@@ -2,7 +2,7 @@ import json
 import os
 from typing import AsyncGenerator, List
 from fastapi import HTTPException
-from agent.llm_client import ContentChunk, Message, Timings, TurnResult
+from agent.llm_client import ContentChunk, LlmError, Message, Timings, TurnResult
 from agent.llm_provider import create_llm_client
 from services.embedding_service import EmbeddingService
 from utils import path_utils
@@ -157,6 +157,10 @@ class ChatService:
 
         except HTTPException as e:
             data = json.dumps({"content": f"{e.detail}", "type": "error"})
+            yield f"data: {data}\n\n"
+        except LlmError as e:
+            LOGGER.error(f"[{request_id}]   LLM request failed: {e}")
+            data = json.dumps({"content": "Internal Server Error", "type": "error"})
             yield f"data: {data}\n\n"
 
     async def __yield_sources__(self, sources: List[Source], request_id: str):

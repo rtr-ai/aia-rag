@@ -4,7 +4,7 @@ import time
 from typing import Any, Awaitable, Callable, Tuple, Type
 from fastapi import FastAPI
 from httpx import AsyncClient, TransportError
-from agent.llm_client import LlmUnavailable
+from agent.llm_client import LlmOverloaded, LlmUnavailable
 from agent.llm_provider import LLM_BASE_URL, LLM_PROVIDER, create_llm_client
 from utils.logger import get_logger
 from contextlib import asynccontextmanager
@@ -136,7 +136,9 @@ async def lifespan(app: FastAPI):
                 LOGGER.debug(f"Embedding Model {model} pulled successfully.")
         LOGGER.debug(f"Checking LLM model {llm_client.model}...")
         await wait_for_service(
-            "LLM endpoint", llm_client.ensure_model_available, (LlmUnavailable,)
+            "LLM endpoint",
+            llm_client.ensure_model_available,
+            (LlmUnavailable, LlmOverloaded),
         )
         LOGGER.debug("All models are ready.")
 
