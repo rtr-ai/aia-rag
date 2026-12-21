@@ -27,13 +27,12 @@ services:
       - "127.0.0.1:9085:8000"
     environment:
       - HOST=0.0.0.0
-      - OLLAMA_HOST=ollama
-      - OLLAMA_EMBEDDING_HOST=ollama-embedding
       - LLM_PROVIDER=openai
-      - LLM_BASE_URL=${LLM_BASE_URL:?LLM_BASE_URL is not set}
-      - LLM_API_KEY=${LLM_API_KEY:?LLM_API_KEY is not set}
+      - LLM_BASE_URL=http://vllm:8000/v1
+      - LLM_MODELS=mistral-small-3.2-24b-instruct
+      - STARTUP_WAIT_TIMEOUT=1800
+      - OLLAMA_EMBEDDING_HOST=ollama-embedding
       - EMBEDDING_MODELS=snowflake-arctic-embed2
-      - LLM_MODELS=mistral-small3.2-onprem
       - ALLOWED_ORIGINS=http://rag.ki.rtr.at,https://rag.ki.rtr.at,http://chat.ki.rtr.at,https://chat.ki.rtr.at
       - TEMPERATURE=0.2
       - CONTEXT_WINDOW=19000
@@ -98,4 +97,5 @@ services:
 
 networks:
   ollama-docker:
-    external: false
+    name: aia-rag-net
+    external: true

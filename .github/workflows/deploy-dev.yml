@@ -52,8 +52,10 @@ jobs:
         mv docker-compose.yml docker-compose.prod.yml &&
         mv docker-compose.dev.yml docker-compose.yml &&
         docker container prune -f &&
+        docker network create aia-rag-net 2>/dev/null || true &&
         docker compose build &&
         docker compose down &&
+        docker compose -p vllm -f docker-compose.vllm.yml up -d &&
         docker compose up -d;
         "
       shell: bash

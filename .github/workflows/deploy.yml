@@ -46,8 +46,10 @@ jobs:
         ssh -i ~/.ssh/deploy_key ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_IP }} "
         cd /app/trunk &&
         docker container prune -f &&
+        docker network create aia-rag-net 2>/dev/null || true &&
         docker compose build &&
         docker compose down &&
+        docker compose -p vllm -f docker-compose.vllm.yml up -d &&
         docker compose up -d;
         "
       shell: bash
