@@ -3,7 +3,8 @@ import os
 import secrets
 from typing import AsyncGenerator, List
 from fastapi import HTTPException
-from ollama import AsyncClient
+from agent.llm_client import ContentChunk, LlmError, Message
+from agent.llm_provider import CONTEXT_WINDOW, TEMPERATURE, create_llm_client
 from services.embedding_service import EmbeddingService
 from utils import path_utils
 from services.index_service import IndexService
@@ -18,18 +19,14 @@ from services.dataset_configuration import DatasetConfiguration
 STORAGE_PATH = os.path.join(path_utils.get_project_root(), "data", "indices")
 LOGGER = get_logger(__name__)
 LOGGER_CHAT = get_logger("chat", "chat.txt")
-DEFAULT_MODEL = os.getenv("LLM_MODELS", "llama3.1:8b-instruct-fp16").split(",")[0]
-TEMPERATURE = float(os.getenv("TEMPERATURE", "0.1"))
-CONTEXT_WINDOW = int(os.getenv("CONTEXT_WINDOW", "8000"))
 
 
 class ChatService:
     def __init__(self):
         self.indices = {}
-        self.model = DEFAULT_MODEL
         self.embedding_service = EmbeddingService()
         self.index_service = IndexService()
-        self.client = AsyncClient(host=os.getenv("OLLAMA_HOST"))
+        self.llm_client = create_llm_client()
 
     async def chat(
         self, request: ChatRequest, queue_position: int, config: DatasetConfiguration
@@ -40,7 +37,6 @@ class ChatService:
         phases = None
         try:
             LOGGER.debug(f"[{request_id}]   Prompting: <{request.prompt}>")
-            self.model = DEFAULT_MODEL
             meter = PowerMeterService()
             phases = PhasePowerMeter(meter)
             chunks = []
@@ -78,7 +74,7 @@ class ChatService:
             rerank_metadata["duration_seconds"] = rerank_power["duration"]
             metadata = {
                 "request_id": request_id, "dataset": request.dataset,
-                "llm_model": self.model, "embedding_model": embedding_model,
+                "llm_model": self.llm_client.model, "embedding_model": embedding_model,
                 "embedding_query_prefix": embedding_query_prefix,
                 "embedding_query_text": embedding_query_text,
                 "generate_answer": request.generate_answer,
@@ -103,39 +99,35 @@ class ChatService:
 
             matomo_service.track_event(action="user", request_id=request_id, value=request.prompt)
             yield f"data: {json.dumps({'content': prompt, 'type': 'user'})}\n\n"
-            LOGGER.debug(f"[{request_id}]   Prompting Ollama")
+            LOGGER.debug(f"[{request_id}]   Prompting LLM")
             response = ""
             phases.switch("generation")
-            async for part in self.prompt_ollama(prompt):
-                if "message" in part:
-                    message_part = part["message"]["content"]
-                    response += message_part
-                    yield f"data: {json.dumps({'content': message_part, 'type': 'assistant'})}\n\n"
+            async for delta in self.llm_client.stream_turn(
+                [Message(role="user", content=prompt)], []
+            ):
+                if isinstance(delta, ContentChunk):
+                    response += delta.text
+                    yield f"data: {json.dumps({'content': delta.text, 'type': 'assistant'})}\n\n"
             phases.stop()
             response_power = phases.payload("generation")
             matomo_service.track_event(action="assistant", request_id=request_id, value=response)
             final_log = f"User Prompt: {request.prompt}\n\n\nDataset: {request.dataset}LLM Response: {response}\n\n\n"
             LOGGER.debug(f"[{request_id}] {final_log}")
-            LOGGER_CHAT.info(f"[{request_id}] {request.prompt}\n\n")
-            LOGGER_CHAT.info(f"[{request_id}] {response}\n\n\n")
+            LOGGER_CHAT.info(f"[{request.dataset}] [{request_id}] {request.prompt}\n\n")
+            LOGGER_CHAT.info(f"[{request.dataset}] [{request_id}] {response}\n\n\n")
             matomo_service.track_event(action="power_response", request_id=request_id, value=response_power)
             yield f"data: {json.dumps({'type': 'power_response', 'content': response_power})}\n\n"
         except HTTPException as e:
             yield f"data: {json.dumps({'content': str(e.detail), 'type': 'error'})}\n\n"
+        except LlmError as e:
+            LOGGER.error(f"[{request_id}]   LLM request failed: {type(e).__name__}")
+            yield f"data: {json.dumps({'content': 'LLM request failed.', 'type': 'error'})}\n\n"
         except Exception as e:
             LOGGER.exception(f"[{request_id}]   Chat stream failed: {e}")
             yield f"data: {json.dumps({'content': 'Backend error while generating the answer.', 'type': 'error'})}\n\n"
         finally:
             if phases is not None:
                 phases.stop()
-
-    async def prompt_ollama(self, prompt: str):
-        message = {"role": "user", "content": prompt}
-        async for part in await self.client.chat(
-            model=self.model, messages=[message],
-            options={"temperature": TEMPERATURE, "num_ctx": CONTEXT_WINDOW}, stream=True,
-        ):
-            yield part
 
     async def __yield_sources__(self, sources: List[Source], request_id: str):
         sources_json = SourceList(root=sources).model_dump_json()
