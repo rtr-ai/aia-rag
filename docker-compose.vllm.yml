@@ -27,7 +27,7 @@ services:
     environment:
       - HF_HUB_OFFLINE=1
     command:
-      - --model=gghfez/Mistral-Small-3.2-24B-Instruct-hf-AWQ
+      - --model=/root/.cache/huggingface/gghfez/Mistral-Small-3.2-24B-Instruct-hf-AWQ
       - --served-model-name=mistral-small-3.2-24b-instruct
       - --max-model-len=24576
       - --kv-cache-dtype=fp8
