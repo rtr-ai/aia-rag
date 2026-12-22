@@ -34,6 +34,9 @@ jobs:
           cd /app/develop/trunk"
         ssh -i ~/.ssh/deploy_key ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_IP }} 'printf "${{ secrets.MATOMO_ENV }}" > /app/develop/trunk/.env'
         ssh -i ~/.ssh/deploy_key ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_IP }} 'printf "${{ secrets.FRIENDLYCAPTCHA_ENV }}" >> /app/develop/trunk/.env'
+        ssh -i ~/.ssh/deploy_key ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_IP }} 'printf "\n${{ secrets.LLM_BASE_URL_ENV }}\n" >> /app/develop/trunk/.env'
+        ssh -i ~/.ssh/deploy_key ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_IP }} 'printf "${{ secrets.LLM_API_KEY_ENV }}\n" >> /app/develop/trunk/.env'
+        ssh -i ~/.ssh/deploy_key ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_IP }} 'mkdir -p /app/vllm && umask 077 && printf "%s\n" "${{ secrets.WATERMARK_KEY }}" > /app/vllm/watermark_key'
         ssh -i ~/.ssh/deploy_key ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_IP }} "cd /app/develop/trunk && ls -lah"
       shell: bash
       env:
@@ -41,6 +44,9 @@ jobs:
         DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
         MATOMO_ENV: ${{ secrets.MATOMO_ENV }}
         FRIENDLYCAPTCHA_ENV: ${{ secrets.FRIENDLYCAPTCHA_ENV }}
+        LLM_BASE_URL_ENV: ${{ secrets.LLM_BASE_URL_ENV }}
+        LLM_API_KEY_ENV: ${{ secrets.LLM_API_KEY_ENV }}
+        WATERMARK_KEY: ${{ secrets.WATERMARK_KEY }}
     - name: Run docker
       run: |
         ssh -i ~/.ssh/deploy_key ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_IP }} "
@@ -48,8 +54,10 @@ jobs:
         mv docker-compose.yml docker-compose.prod.yml &&
         mv docker-compose.dev.yml docker-compose.yml &&
         docker container prune -f &&
+        docker network create aia-rag-net 2>/dev/null || true &&
         docker compose build &&
         docker compose down &&
+        docker compose -p vllm -f docker-compose.vllm.yml up -d &&
         docker compose up -d;
         "
       shell: bash

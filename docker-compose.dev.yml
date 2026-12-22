@@ -27,12 +27,14 @@ services:
       - "127.0.0.1:9085:8000"
     environment:
       - HOST=0.0.0.0
-      - OLLAMA_HOST=ollama
+      - LLM_PROVIDER=openai
+      - LLM_BASE_URL=http://vllm:8000/v1
+      - LLM_MODELS=mistral-small-3.2-24b-instruct
+      - STARTUP_WAIT_TIMEOUT=1800
       - OLLAMA_EMBEDDING_HOST=ollama-embedding
       - EMBEDDING_MODELS=snowflake-arctic-embed2,snowflake-arctic-embed2-ai-act-final,snowflake-arctic-embed2-ai-act,snowflake-arctic-embed2-ai-act-cc,snowflake-arctic-embed2-ai-act-950q
       - 'EMBEDDING_MODELS_BY_DATASET={"ai_act_de":"snowflake-arctic-embed2","ai_act_en":"snowflake-arctic-embed2","data_act_de":"snowflake-arctic-embed2"}'
       - 'EMBEDDING_QUERY_PREFIXES={"snowflake-arctic-embed2-ai-act-final":"query: ","snowflake-arctic-embed2-ai-act-cc":"query: ","snowflake-arctic-embed2-ai-act-950q":"query: ","snowflake-arctic-embed2":"query: ","snowflake-arctic-embed2-ai-act":"query: "}'
-      - LLM_MODELS=mistral-small,mistral-nemo,granite3.1-dense,phi4,llama3.1:8b-instruct-fp16,mixtral:8x7b-instruct-v0.1-q2_K,gpt-oss
       - ALLOWED_ORIGINS=http://rag.ki.rtr.at,https://rag.ki.rtr.at,http://chat.ki.rtr.at,https://chat.ki.rtr.at
       - TEMPERATURE=0.2
       - CONTEXT_WINDOW=19000
@@ -131,4 +133,5 @@ services:
 
 networks:
   ollama-docker:
-    external: false
+    name: aia-rag-net
+    external: true
