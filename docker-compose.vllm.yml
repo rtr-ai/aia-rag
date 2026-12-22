@@ -30,6 +30,7 @@ services:
       - --model=/root/.cache/huggingface/gghfez/Mistral-Small-3.2-24B-Instruct-hf-AWQ
       - --served-model-name=mistral-small-3.2-24b-instruct
       - --max-model-len=24576
+      - --max-num-seqs=1
       - --kv-cache-dtype=fp8
       - --gpu-memory-utilization=${VLLM_GPU_MEMORY_UTILIZATION:-0.9}
       - --limit-mm-per-prompt={"image":0,"audio":0}
