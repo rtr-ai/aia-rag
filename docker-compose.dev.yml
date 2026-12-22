@@ -27,13 +27,15 @@ services:
       - "127.0.0.1:9085:8000"
     environment:
       - HOST=0.0.0.0
-      - OLLAMA_HOST=ollama
+      - LLM_PROVIDER=openai
+      - LLM_BASE_URL=http://vllm:8000/v1
+      - LLM_MODELS=mistral-small-3.2-24b-instruct
+      - STARTUP_WAIT_TIMEOUT=1800
       - OLLAMA_EMBEDDING_HOST=ollama-embedding
       - EMBEDDING_MODELS=snowflake-arctic-embed2
-      - LLM_MODELS=mistral-small,mistral-nemo,granite3.1-dense,phi4,llama3.1:8b-instruct-fp16,mixtral:8x7b-instruct-v0.1-q2_K,gpt-oss
       - ALLOWED_ORIGINS=http://rag.ki.rtr.at,https://rag.ki.rtr.at,http://chat.ki.rtr.at,https://chat.ki.rtr.at
       - TEMPERATURE=0.2
-      - CONTEXT_WINDOW=25000
+      - CONTEXT_WINDOW=19000
       - PROMPT_BUFFER=4500
       - ROOT_PATH=/llm-service
       - TOP_N_CHUNKS=25
@@ -46,8 +48,10 @@ services:
       - FRIENDLY_CAPTCHA_SITEKEY=${FRIENDLY_CAPTCHA_SITEKEY}
       - DATASETS={"ai_act_de":"combined.json","ai_act_en":"combined_en_new.json", "data_act_de":"combined_da.json"}
       - SYSTEM_PROMPTS_FILE=system_prompts.json
+      - REINDEX_ON_STARTUP=false
     volumes:
       - /app/logs-develop:/app/logs/
+      - /app/indices-develop:/app/data/indices/
       - ./data/combined.json:/app/data/combined.json
       - ./data/combined_en_new.json:/app/data/combined_en_new.json
       - ./da_data/combined_da.json:/app/data/combined_da.json
@@ -93,4 +97,5 @@ services:
 
 networks:
   ollama-docker:
-    external: false
+    name: aia-rag-net
+    external: true

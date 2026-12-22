@@ -1,0 +1,52 @@
+# Standalone vLLM service, deployed separately from the main stack so that
+# routine deploys (docker compose down/up) do not restart it and interrupt
+# the chat. The container joins the same Docker network as the main stack.
+#
+#   docker compose -p vllm -f docker-compose.vllm.yml up -d
+#
+# It serves one model at a time, resolved from the HF cache mounted below
+# (HF_HUB_OFFLINE=1, no token needed). To switch to Gemma 4 12B later:
+#   --model=google/gemma-4-12B-it-qat-w4a16-ct
+#   --served-model-name=gemma-4-12b-it
+#   --max-model-len=32768
+#   --gpu-memory-utilization=${VLLM_GPU_MEMORY_UTILIZATION:-0.75}
+#   remove --kv-cache-dtype, add
+#   --default-chat-template-kwargs={"enable_thinking":false}
+# and set LLM_MODELS accordingly in both llm-service blocks.
+services:
+  vllm:
+    container_name: vllm
+    image: vllm/vllm-openai:v0.35.0
+    restart: unless-stopped
+    ipc: host
+    volumes:
+      - /app/vllm/huggingface:/root/.cache/huggingface
+      - /app/vllm/watermark_key:/secrets/watermark_key:ro
+    ports:
+      - 127.0.0.1:8000:8000
+    environment:
+      - HF_HUB_OFFLINE=1
+    command:
+      - --model=gghfez/Mistral-Small-3.2-24B-Instruct-hf-AWQ
+      - --served-model-name=mistral-small-3.2-24b-instruct
+      - --max-model-len=24576
+      - --kv-cache-dtype=fp8
+      - --gpu-memory-utilization=${VLLM_GPU_MEMORY_UTILIZATION:-0.85}
+      - --limit-mm-per-prompt={"image":0,"audio":0}
+      - --watermark-config={"algorithm":"gumbel","key_file":"/secrets/watermark_key"}
+      - --host=0.0.0.0
+      - --port=8000
+    networks:
+      - ollama-docker
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+networks:
+  ollama-docker:
+    name: aia-rag-net
+    external: true

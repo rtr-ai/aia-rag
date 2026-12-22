@@ -44,11 +44,25 @@ The service is configured with several important environment variables:
 
 - **`HOST`**: Set to `0.0.0.0` to make the service accessible on all network interfaces within the container.
   
-- **`OLLAMA_HOST`**: The hostname for the Ollama service, which is set to `ollama`. This allows communication with the Ollama service inside the Docker network.
+- **`LLM_PROVIDER`**: How the service talks to the LLM: `openai` for an OpenAI-compatible endpoint such as vLLM (used in production), or `ollama` for Ollama's native API. Default is `ollama`.
+
+- **`LLM_BASE_URL`**: Base URL of the LLM endpoint, e.g. `http://vllm:8000/v1`. With `LLM_PROVIDER=ollama` it can be omitted and is then derived from `OLLAMA_HOST` (`http://<OLLAMA_HOST>:11434`).
+
+- **`LLM_API_KEY`**: Optional bearer token for the OpenAI-compatible endpoint.
+
+- **`LLM_TIMEOUT`**: Timeout in seconds for LLM requests. Default is 600.
+
+- **`LLM_MAX_TOKENS`**: Maximum number of tokens generated per answer. Default is 4096.
+
+- **`OLLAMA_EMBEDDING_HOST`**: The hostname of the Ollama service used for embeddings, set to `ollama-embedding`.
+
+- **`STARTUP_WAIT_TIMEOUT`** / **`STARTUP_WAIT_INTERVAL`**: At startup the service retries reaching the embedding Ollama and the LLM endpoint every `STARTUP_WAIT_INTERVAL` seconds (default 2) for up to `STARTUP_WAIT_TIMEOUT` seconds (default 120). Production uses 1800 because vLLM needs a while to load the model.
+
+- **`REINDEX_ON_STARTUP`**: If `false`, datasets whose chunk file and embedding model are unchanged are not re-embedded at startup. Default is `true`.
 
 - **`EMBEDDING_MODELS`**: A comma-separated list of embedding models. The first model in the list will be used as the default. Default is `bge-m3`. You can find available models at [Ollama Embedding Models](https://ollama.com/search?c=embedding).
 
-- **`LLM_MODELS`**: A comma-separated list of Large Language Models (LLMs). The first model in the list will be used as the default. `llama3.1:8b-instruct-fp16 ` is used as the default LLM. You can find available models at [Ollama LLM Models](https://ollama.com/search).
+- **`LLM_MODELS`**: The LLM to use. Only the first entry of the comma-separated list is used. With vLLM this is the served model id (`mistral-small-3.2-24b-instruct`). With Ollama, a missing model is pulled at startup.
 
 - **`TEMPERATURE`**: A float value between 0 and 1 which determines the balance between predictability and creativity in generated text (higher value means higher creativity). 
 
@@ -66,11 +80,17 @@ The service is configured with several important environment variables:
 
 Before running this configuration, ensure that the following are set up:
 
-1. **Ollama Service**: The service `ollamaoo` must be running and accessible via the Docker network.
-2. **Models**: Ensure that the required models (`embedding models` and `LLM models`) are available and properly configured in Ollama.
+1. **LLM Service**: The `vllm` container is deployed automatically by the CI workflows (`docker compose -p vllm -f docker-compose.vllm.yml up -d` runs on every deploy). It is only recreated when its configuration or image changes, so routine deploys do not restart it and do not interrupt the chat. It serves the model offline from the Hugging Face cache mounted from `/app/vllm/huggingface` on the host, so the model has to be downloaded there beforehand, e.g. `HF_HOME=/app/vllm/huggingface hf download gghfez/Mistral-Small-3.2-24B-Instruct-hf-AWQ`. Its GPU memory share is set with `VLLM_GPU_MEMORY_UTILIZATION` (default 0.85), because the GPU is shared with `ollama-embedding`, which needs about 1.4 GiB. Generated text is watermarked with vLLM's Gumbel-max watermark (`--watermark-config`, see the [vLLM docs](https://docs.vllm.ai/en/v0.35.0/features/watermarking/)); answers sampled at temperature 0 are not watermarked. The secret key comes from the GitHub secret `WATERMARK_KEY` (a decimal integer, e.g. from `python3 -c "import secrets; print(secrets.randbits(63))"`), which the deploy workflows write to `/app/vllm/watermark_key` on the host. vLLM reads it only at startup, so after changing the key recreate the container with `docker compose -p vllm -f docker-compose.vllm.yml up -d --force-recreate`. Keep every key that was ever used: text can only be checked for the watermark with the key it was generated with. To switch models (e.g. to Gemma 4 12B), edit the command in `docker-compose.vllm.yml`; the next deploy recreates only this container.
+2. **Embedding Service**: The `ollama-embedding` service must be running. Missing embedding models are pulled at startup.
 3. **Annotated JSON**  is mounted at /app/data/chunks.json inside of the container.
 ---
 
 ## Running the Service
+
+The Docker network `aia-rag-net` is shared between the main stack, the develop stack and the vllm project; CI creates it before `up`. For local runs, create it once:
+
+```
+docker network create aia-rag-net
+```
 
 To start the `llm-service` use the docker-compose file provided.
