@@ -32,7 +32,7 @@ services:
       - --max-model-len=24576
       - --max-num-seqs=1
       - --kv-cache-dtype=fp8
-      - --gpu-memory-utilization=${VLLM_GPU_MEMORY_UTILIZATION:-0.8}
+      - --gpu-memory-utilization=${VLLM_GPU_MEMORY_UTILIZATION:-0.85}
       - --limit-mm-per-prompt={"image":0,"audio":0}
       - --watermark-config={"algorithm":"gumbel","key_file":"/secrets/watermark_key"}
       - --host=0.0.0.0
